@@ -58,8 +58,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // ⚡ Bolt Optimization: Batching sequential lookups on group_members.
-  // Instead of 3 sequential queries, fetch all relevant memberships in one round-trip.
+  // ⚡ Bolt Optimization: Batch group_members lookups — one .in() query instead of three round-trips.
   const requiredUsers = Array.from(new Set([user.id, owner_id, targetBorrowerId]));
   const { data: memberships } = await supabase
     .from('group_members')
@@ -67,7 +66,7 @@ export async function POST(request: NextRequest) {
     .eq('group_id', group_id)
     .in('user_id', requiredUsers);
 
-  const memberIds = new Set((Array.isArray(memberships) ? memberships : []).map(m => m.user_id));
+  const memberIds = new Set((memberships ?? []).map((m) => m.user_id));
 
   if (!memberIds.has(user.id)) {
     return NextResponse.json(
