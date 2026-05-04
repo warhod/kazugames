@@ -40,52 +40,50 @@ export async function GET(
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const { data: membership } = await supabase
-    .from('group_members')
-    .select('id')
-    .eq('group_id', params.id)
-    .eq('user_id', user.id)
-    .single();
+  // ⚡ Bolt Optimization: Parallelize independent database queries
+  // Replaced 3 sequential round-trips with 1 parallel batch using Promise.all(),
+  // significantly reducing the total response time. Also combined the membership
+  // check with fetching all members.
+  const [
+    { data: group, error: groupErr },
+    { data: members }
+  ] = await Promise.all([
+    supabase.from('groups').select('*').eq('id', params.id).single(),
+    supabase.from('group_members').select('user_id, joined_at').eq('group_id', params.id)
+  ]);
 
-  if (!membership) {
+  const membersList = (members ?? []) as { user_id: string; joined_at: string }[];
+  const isMember = membersList.some((m) => m.user_id === user.id);
+  if (!isMember) {
     return NextResponse.json({ error: 'Not a member of this group' }, { status: 403 });
   }
-
-  const { data: group, error: groupErr } = await supabase
-    .from('groups')
-    .select('*')
-    .eq('id', params.id)
-    .single();
 
   if (groupErr || !group) {
     return NextResponse.json({ error: 'Group not found' }, { status: 404 });
   }
 
-  const { data: members } = await supabase
-    .from('group_members')
-    .select('user_id, joined_at')
-    .eq('group_id', params.id);
+  const memberIds = membersList.map((m) => m.user_id);
 
-  const memberIds = (members ?? []).map((m) => m.user_id);
+  // ⚡ Bolt Optimization: Parallelize related data fetching
+  const [
+    { data: lendableGames },
+    { data: profilesData }
+  ] = await Promise.all([
+    supabase
+      .from('user_games')
+      .select('*, game:games(*)')
+      .in('user_id', memberIds.length > 0 ? memberIds : ['__none__'])
+      .eq('lendable', true),
+    memberIds.length > 0
+      ? supabase.from('profiles').select(PROFILE_FIELDS).in('user_id', memberIds)
+      : Promise.resolve({ data: [] })
+  ]);
 
-  const { data: lendableGames } = await supabase
-    .from('user_games')
-    .select('*, game:games(*)')
-    .in('user_id', memberIds.length > 0 ? memberIds : ['__none__'])
-    .eq('lendable', true);
-
-  let profileRows: ProfileRow[] = [];
-  if (memberIds.length > 0) {
-    const { data: profilesData } = await supabase
-      .from('profiles')
-      .select(PROFILE_FIELDS)
-      .in('user_id', memberIds);
-    profileRows = (profilesData ?? []) as ProfileRow[];
-  }
+  const profileRows: ProfileRow[] = (profilesData ?? []) as ProfileRow[];
 
   const profileByUserId = new Map(profileRows.map((p) => [p.user_id, p]));
 
-  const membersWithProfiles = (members ?? []).map((m) => ({
+  const membersWithProfiles = membersList.map((m) => ({
     user_id: m.user_id,
     joined_at: m.joined_at,
     profile: toPublicProfile(profileByUserId.get(m.user_id)),
