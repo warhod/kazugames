@@ -85,3 +85,50 @@ export async function PATCH(
 
   return NextResponse.json(updated);
 }
+
+export async function DELETE(
+  _request: NextRequest,
+  { params }: { params: { id: string } },
+) {
+  const supabase = createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const { data: loan } = await supabase
+    .from('game_loans')
+    .select('id, status, requested_by_id, borrower_id')
+    .eq('id', params.id)
+    .single();
+
+  if (!loan) {
+    return NextResponse.json({ error: 'Loan not found' }, { status: 404 });
+  }
+
+  const requesterId = loan.requested_by_id ?? loan.borrower_id;
+  if (user.id !== requesterId) {
+    return NextResponse.json(
+      { error: 'Only the requester can cancel a loan request' },
+      { status: 403 },
+    );
+  }
+
+  if (loan.status !== 'requested') {
+    return NextResponse.json(
+      { error: 'Only pending requests can be cancelled' },
+      { status: 409 },
+    );
+  }
+
+  const { error } = await supabase
+    .from('game_loans')
+    .delete()
+    .eq('id', params.id);
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  return new NextResponse(null, { status: 204 });
+}
