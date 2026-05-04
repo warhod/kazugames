@@ -30,6 +30,7 @@ interface GroupPanelProps {
     borrowerId?: string,
   ) => void;
   onAcceptLoan?: (loanId: string) => void;
+  onCancelLoan?: (loanId: string) => void;
   onDeleteGroup?: (groupId: string) => void;
   onRemoveMember?: (groupId: string, userId: string) => void;
 }
@@ -94,6 +95,7 @@ export default function GroupPanel({
   loans = [],
   onRequestLoan,
   onAcceptLoan,
+  onCancelLoan,
   onDeleteGroup,
   onRemoveMember,
 }: GroupPanelProps) {
@@ -180,6 +182,17 @@ export default function GroupPanel({
         l.game_id === gameId &&
         l.owner_id === ownerId &&
         l.status === "approved",
+    );
+  };
+
+  const pendingLoanByMeFor = (gameId: string, ownerId: string) => {
+    if (!currentUserId) return undefined;
+    return loans.find(
+      (l) =>
+        l.game_id === gameId &&
+        l.owner_id === ownerId &&
+        l.status === "requested" &&
+        (l.requested_by_id ?? l.borrower_id) === currentUserId,
     );
   };
 
@@ -479,6 +492,7 @@ export default function GroupPanel({
               const alreadyLoaned = hasActiveLoan(ug.game_id, ug.user_id);
               const isSelf = ug.user_id === currentUserId;
               const approvedLoan = approvedLoanFor(ug.game_id, ug.user_id);
+              const myPendingLoan = pendingLoanByMeFor(ug.game_id, ug.user_id);
               const loanBadgeLabel = approvedLoan
                 ? approvedLoan.borrower_id === currentUserId
                   ? "LENT"
@@ -537,6 +551,15 @@ export default function GroupPanel({
                       primaryActionDisabled={alreadyLoaned}
                     />
                   </div>
+                  {myPendingLoan && onCancelLoan && (
+                    <button
+                      type="button"
+                      onClick={() => onCancelLoan(myPendingLoan.id)}
+                      className="btn-neon btn-neon-pink text-[10px] w-full"
+                    >
+                      CANCEL REQUEST
+                    </button>
+                  )}
                 </div>
               );
             })}

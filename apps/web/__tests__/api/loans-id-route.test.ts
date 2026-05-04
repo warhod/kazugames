@@ -158,3 +158,110 @@ describe('PATCH /api/loans/[id]', () => {
     expect(await res.json()).toEqual(updated);
   });
 });
+
+describe('DELETE /api/loans/[id]', () => {
+  test('401 when anonymous', async () => {
+    currentMock = createQueuedSupabaseMock(null, []);
+    const { DELETE } = await import('@/app/api/loans/[id]/route');
+    const req = new NextRequest('http://localhost/api/loans/loan-1', { method: 'DELETE' });
+    const res = await DELETE(req, { params });
+    expect(res.status).toBe(401);
+  });
+
+  test('404 when loan not found', async () => {
+    currentMock = createQueuedSupabaseMock(
+      { id: 'borrower' },
+      [{ data: null, error: { message: 'missing' } }],
+    );
+    const { DELETE } = await import('@/app/api/loans/[id]/route');
+    const req = new NextRequest('http://localhost/api/loans/loan-1', { method: 'DELETE' });
+    const res = await DELETE(req, { params });
+    expect(res.status).toBe(404);
+  });
+
+  test('403 when user is not the requester', async () => {
+    currentMock = createQueuedSupabaseMock(
+      { id: 'owner' },
+      [
+        {
+          data: {
+            id: 'loan-1',
+            status: 'requested',
+            requested_by_id: 'borrower',
+            borrower_id: 'borrower',
+          },
+          error: null,
+        },
+      ],
+    );
+    const { DELETE } = await import('@/app/api/loans/[id]/route');
+    const req = new NextRequest('http://localhost/api/loans/loan-1', { method: 'DELETE' });
+    const res = await DELETE(req, { params });
+    expect(res.status).toBe(403);
+  });
+
+  test('409 when loan is not in requested status', async () => {
+    currentMock = createQueuedSupabaseMock(
+      { id: 'borrower' },
+      [
+        {
+          data: {
+            id: 'loan-1',
+            status: 'approved',
+            requested_by_id: 'borrower',
+            borrower_id: 'borrower',
+          },
+          error: null,
+        },
+      ],
+    );
+    const { DELETE } = await import('@/app/api/loans/[id]/route');
+    const req = new NextRequest('http://localhost/api/loans/loan-1', { method: 'DELETE' });
+    const res = await DELETE(req, { params });
+    expect(res.status).toBe(409);
+  });
+
+  test('204 when requester cancels a pending request', async () => {
+    currentMock = createQueuedSupabaseMock(
+      { id: 'borrower' },
+      [
+        {
+          data: {
+            id: 'loan-1',
+            status: 'requested',
+            requested_by_id: 'borrower',
+            borrower_id: 'borrower',
+          },
+          error: null,
+        },
+        { data: null, error: null },
+      ],
+    );
+    const { DELETE } = await import('@/app/api/loans/[id]/route');
+    const req = new NextRequest('http://localhost/api/loans/loan-1', { method: 'DELETE' });
+    const res = await DELETE(req, { params });
+    expect(res.status).toBe(204);
+  });
+
+  test('204 when owner cancels an owner-initiated lend', async () => {
+    currentMock = createQueuedSupabaseMock(
+      { id: 'owner' },
+      [
+        {
+          data: {
+            id: 'loan-1',
+            status: 'requested',
+            requested_by_id: 'owner',
+            borrower_id: 'borrower',
+          },
+          error: null,
+        },
+        { data: null, error: null },
+      ],
+    );
+    const { DELETE } = await import('@/app/api/loans/[id]/route');
+    const req = new NextRequest('http://localhost/api/loans/loan-1', { method: 'DELETE' });
+    const res = await DELETE(req, { params });
+    expect(res.status).toBe(204);
+  });
+});

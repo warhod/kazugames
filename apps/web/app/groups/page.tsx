@@ -1,9 +1,11 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import type { DbGroup, DbGameLoan, DbGroupMemberView, DbLendableGameRow } from '@/lib/database.types';
 import { parseGroupInviteFromLocation } from '@/lib/group-invite';
 import { createClient } from '@/lib/supabase/client';
+import { buildLoanShareText, type LoanShareInfo } from '@/lib/loan-share';
 import GroupPanel from '@/components/GroupPanel';
 
 type GroupDetail = DbGroup & {
@@ -34,9 +36,13 @@ export default function GroupsPage() {
     false | 'invite' | 'signin'
   >(false);
 
-  const fetchGroups = useCallback(async () => {
+  // Share prompt shown after a loan request is created
+  const [loanShareInfo, setLoanShareInfo] = useState<LoanShareInfo | null>(null);
+  const [loanShareCopied, setLoanShareCopied] = useState(false);
+
+  const fetchGroups = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setError(null);
 
       const supabase = createClient();
@@ -50,7 +56,7 @@ export default function GroupsPage() {
 
       if (groupsRes.status === 401) {
         setError('Sign in to manage your groups.');
-        setLoading(false);
+        if (!silent) setLoading(false);
         return;
       }
 
@@ -80,7 +86,7 @@ export default function GroupsPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -226,7 +232,33 @@ export default function GroupsPage() {
         throw new Error(err.error || 'Failed to request loan');
       }
 
-      await fetchGroups();
+      // Refresh the Navbar badge for the other participant's session as well
+      // as our own via the custom event.
+      window.dispatchEvent(new CustomEvent('kazu:loan-requested'));
+
+      // Build a shareable copy-message so the requester can nudge the other
+      // side via Signal or any other channel.
+      const detail = groupDetails[groupId];
+      if (detail) {
+        const lendableGame = detail.lendable_games.find(
+          (g) => g.game_id === gameId && g.user_id === ownerId,
+        );
+        if (lendableGame) {
+          const op = lendableGame.owner_profile;
+          const ownerName =
+            op.display_name?.trim() ||
+            op.account_hint?.trim() ||
+            ownerId.slice(0, 8).toUpperCase();
+          setLoanShareCopied(false);
+          setLoanShareInfo({
+            gameTitle: lendableGame.game.title,
+            ownerName,
+            groupName: detail.name,
+          });
+        }
+      }
+
+      await fetchGroups(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to request loan');
     }
@@ -243,9 +275,22 @@ export default function GroupsPage() {
         const err = await res.json();
         throw new Error(err.error || 'Failed to accept loan request');
       }
-      await fetchGroups();
+      await fetchGroups(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to accept loan request');
+    }
+  };
+
+  const handleCancelLoan = async (loanId: string) => {
+    try {
+      const res = await fetch(`/api/loans/${loanId}`, { method: 'DELETE' });
+      if (!res.ok && res.status !== 204) {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to cancel loan request');
+      }
+      await fetchGroups(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to cancel loan request');
     }
   };
 
@@ -253,6 +298,22 @@ export default function GroupsPage() {
     { key: 'my-groups', label: 'MY GROUPS' },
     { key: 'join', label: 'JOIN / CREATE' },
   ];
+
+  const getLoanShareText = (info: LoanShareInfo | null): string => {
+    if (!info || typeof window === 'undefined') return '';
+    return buildLoanShareText(info, window.location.origin);
+  };
+
+  const copyLoanShareMessage = async () => {
+    const text = getLoanShareText(loanShareInfo);
+    try {
+      await navigator.clipboard.writeText(text);
+      setLoanShareCopied(true);
+      setTimeout(() => setLoanShareCopied(false), 2800);
+    } catch {
+      setLoanShareCopied(false);
+    }
+  };
 
   if (redirectingToLogin) {
     const invite = redirectingToLogin === 'invite';
@@ -395,6 +456,7 @@ export default function GroupsPage() {
                       loans={loans}
                       onRequestLoan={handleRequestLoan}
                       onAcceptLoan={handleAcceptLoan}
+                      onCancelLoan={handleCancelLoan}
                       onDeleteGroup={handleDeleteGroup}
                       onRemoveMember={handleRemoveMember}
                     />
@@ -523,6 +585,81 @@ export default function GroupsPage() {
           </div>
         )}
       </div>
+
+      {/* Loan request share modal — shown after a successful loan request */}
+      {loanShareInfo &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <button
+              type="button"
+              className="absolute inset-0 bg-black/70"
+              onClick={() => setLoanShareInfo(null)}
+              aria-label="Close share modal"
+            />
+            <div
+              className="relative w-full max-w-lg rounded-xl border p-5"
+              style={{
+                background: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+              }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="loan-share-modal-title"
+            >
+              <h3
+                id="loan-share-modal-title"
+                className="font-display text-sm tracking-[0.15em] uppercase mb-1"
+                style={{ color: 'var(--accent)' }}
+              >
+                REQUEST SENT
+              </h3>
+              <p
+                className="text-xs mb-3 leading-relaxed"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                Your request for{' '}
+                <strong style={{ color: 'var(--text-primary)' }}>
+                  {loanShareInfo.gameTitle}
+                </strong>{' '}
+                is pending. Copy the message below to nudge{' '}
+                <strong style={{ color: 'var(--text-primary)' }}>
+                  {loanShareInfo.ownerName}
+                </strong>{' '}
+                via Signal or any other channel.
+              </p>
+              <label htmlFor="loan-share-message" className="sr-only">
+                Shareable loan request message
+              </label>
+              <textarea
+                id="loan-share-message"
+                readOnly
+                rows={6}
+                value={getLoanShareText(loanShareInfo)}
+                className="input-neon w-full text-xs mb-3 resize-y font-sans leading-relaxed min-h-[120px]"
+                style={{ background: 'var(--bg-elevated)' }}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLoanShareInfo(null)}
+                  className="btn-neon text-xs flex-1 min-w-[6rem]"
+                >
+                  CLOSE
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void copyLoanShareMessage()}
+                  className="btn-neon btn-neon-solid text-xs flex-1 min-w-[6rem]"
+                >
+                  {loanShareCopied ? 'COPIED' : 'COPY MESSAGE'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
