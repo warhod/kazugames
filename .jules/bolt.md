@@ -1,3 +1,3 @@
-## 2024-05-24 - Batched sequential group membership checks
-**Learning:** In Supabase API routes, multiple sequential row lookup queries on the same table (like checking memberships of multiple users in a group) can be optimized into a single `.in('column', [val1, val2])` query to eliminate network overhead and database round-trips.
-**Action:** Look for sequential queries requesting single rows from the same table and replace them with batched `select` calls combined with a `.in()` filter.
+## 2025-05-05 - In-Memory Membership Check Optimization
+**Learning:** In Supabase API routes, performing a separate database query to check user membership before fetching the full list of members is a redundant pattern.
+**Action:** Replace the isolated authorization query with an in-memory check (e.g., \`membersList.some(m => m.user_id === user.id)\`) against the already fetched member list to save a database round-trip.

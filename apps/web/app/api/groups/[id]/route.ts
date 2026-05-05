@@ -40,31 +40,27 @@ export async function GET(
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const { data: membership } = await supabase
-    .from('group_members')
-    .select('id')
-    .eq('group_id', params.id)
-    .eq('user_id', user.id)
-    .single();
+  // ⚡ Bolt Optimization: Parallelized independent database queries and replaced
+  // redundant membership check with an in-memory check.
+  // This reduces the number of sequential database queries from 3 to 1 for this section,
+  // significantly improving the endpoint's response time.
+  const [
+    { data: group, error: groupErr },
+    { data: members }
+  ] = await Promise.all([
+    supabase.from('groups').select('*').eq('id', params.id).single(),
+    supabase.from('group_members').select('user_id, joined_at').eq('group_id', params.id)
+  ]);
 
-  if (!membership) {
+  const isMember = (members ?? []).some((m: any) => m.user_id === user.id);
+
+  if (!isMember) {
     return NextResponse.json({ error: 'Not a member of this group' }, { status: 403 });
   }
-
-  const { data: group, error: groupErr } = await supabase
-    .from('groups')
-    .select('*')
-    .eq('id', params.id)
-    .single();
 
   if (groupErr || !group) {
     return NextResponse.json({ error: 'Group not found' }, { status: 404 });
   }
-
-  const { data: members } = await supabase
-    .from('group_members')
-    .select('user_id, joined_at')
-    .eq('group_id', params.id);
 
   const memberIds = (members ?? []).map((m) => m.user_id);
 

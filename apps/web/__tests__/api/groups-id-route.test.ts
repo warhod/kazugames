@@ -14,7 +14,10 @@ describe('GET /api/groups/[id]', () => {
   test('403 when not a member', async () => {
     currentMock = createQueuedSupabaseMock(
       { id: 'u1' },
-      [{ data: null, error: null }],
+      [
+        { data: { id: 'grp-1', name: 'Squad' }, error: null },
+        { data: [{ user_id: 'u2' }], error: null }
+      ],
     );
     const { GET } = await import('@/app/api/groups/[id]/route');
     const res = await GET(new NextRequest('http://localhost/api/groups/grp-1'), { params });
@@ -75,7 +78,6 @@ describe('GET /api/groups/[id]', () => {
     currentMock = createQueuedSupabaseMock(
       { id: 'u1' },
       [
-        { data: { id: 'mem' }, error: null },
         { data: group, error: null },
         { data: members, error: null },
         { data: lendableGames, error: null },
