@@ -40,48 +40,49 @@ export async function GET(
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const { data: membership } = await supabase
-    .from('group_members')
-    .select('id')
-    .eq('group_id', params.id)
-    .eq('user_id', user.id)
-    .single();
+  const [groupRes, membersRes] = await Promise.all([
+    supabase
+      .from('groups')
+      .select('*')
+      .eq('id', params.id)
+      .single(),
+    supabase
+      .from('group_members')
+      .select('user_id, joined_at')
+      .eq('group_id', params.id),
+  ]);
 
-  if (!membership) {
-    return NextResponse.json({ error: 'Not a member of this group' }, { status: 403 });
-  }
-
-  const { data: group, error: groupErr } = await supabase
-    .from('groups')
-    .select('*')
-    .eq('id', params.id)
-    .single();
+  const { data: group, error: groupErr } = groupRes;
+  const members = membersRes.data ?? [];
 
   if (groupErr || !group) {
     return NextResponse.json({ error: 'Group not found' }, { status: 404 });
   }
 
-  const { data: members } = await supabase
-    .from('group_members')
-    .select('user_id, joined_at')
-    .eq('group_id', params.id);
-
-  const memberIds = (members ?? []).map((m) => m.user_id);
-
-  const { data: lendableGames } = await supabase
-    .from('user_games')
-    .select('*, game:games(*)')
-    .in('user_id', memberIds.length > 0 ? memberIds : ['__none__'])
-    .eq('lendable', true);
-
-  let profileRows: ProfileRow[] = [];
-  if (memberIds.length > 0) {
-    const { data: profilesData } = await supabase
-      .from('profiles')
-      .select(PROFILE_FIELDS)
-      .in('user_id', memberIds);
-    profileRows = (profilesData ?? []) as ProfileRow[];
+  const isMember = members.some((m) => m.user_id === user.id);
+  if (!isMember) {
+    return NextResponse.json({ error: 'Not a member of this group' }, { status: 403 });
   }
+
+  const memberIds = members.map((m) => m.user_id);
+
+  // Parallelize secondary queries: games and profiles
+  const [gamesRes, profilesRes] = await Promise.all([
+    supabase
+      .from('user_games')
+      .select('*, game:games(*)')
+      .in('user_id', memberIds.length > 0 ? memberIds : ['__none__'])
+      .eq('lendable', true),
+    memberIds.length > 0
+      ? supabase
+          .from('profiles')
+          .select(PROFILE_FIELDS)
+          .in('user_id', memberIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  const lendableGames = gamesRes.data ?? [];
+  const profileRows = (profilesRes.data ?? []) as ProfileRow[];
 
   const profileByUserId = new Map(profileRows.map((p) => [p.user_id, p]));
 
