@@ -158,20 +158,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { data: existing } = await supabase
-    .from("user_games")
-    .select("id")
-    .eq("user_id", user.id)
-    .eq("game_id", game_id)
-    .single();
-
-  if (existing) {
-    return NextResponse.json(
-      { error: "Game already in collection" },
-      { status: 409 },
-    );
-  }
-
+  // ⚡ Bolt Optimization: Eliminated redundant SELECT query before INSERT.
+  // We rely on the database's unique constraint (user_id, game_id) to prevent duplicates,
+  // reducing the number of database queries from 2 to 1 for valid insertions.
   const { data, error } = await supabase
     .from("user_games")
     .insert({
@@ -184,6 +173,12 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (error) {
+    if (error.code === '23505') {
+      return NextResponse.json(
+        { error: "Game already in collection" },
+        { status: 409 },
+      );
+    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
