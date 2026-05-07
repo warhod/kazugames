@@ -10,7 +10,10 @@ import type {
   DbLendableGameRow,
   DbPublicProfile,
 } from "@/lib/database.types";
-import { buildGroupInviteShareUrl } from "@/lib/group-invite";
+import {
+  buildGroupInviteLegacyUrl,
+  buildGroupInviteShareUrl,
+} from "@/lib/group-invite";
 import useScrollLock from "@/lib/useScrollLock";
 import GameCard from "./GameCard";
 
@@ -68,14 +71,18 @@ function buildInviteShareClipboardText(
   groupName: string,
   groupId: string,
   inviteCode: string,
+  joinSlug?: string,
 ) {
   if (typeof window === "undefined") return "";
-  const link = buildGroupInviteShareUrl(
-    window.location.origin,
-    groupId,
-    inviteCode,
-  );
-  return `Join my group "${groupName}" on Kazu Games — open the link, create a free account (or sign in), then tap Join:\n\n${link}`;
+  const origin = window.location.origin;
+  const link = joinSlug?.trim()
+    ? buildGroupInviteShareUrl(origin, joinSlug)
+    : buildGroupInviteLegacyUrl(origin, groupId, inviteCode);
+  const manual =
+    joinSlug?.trim() &&
+    `If they join manually in the app: Group code ${joinSlug.trim().toLowerCase()}, Join code ${inviteCode}`;
+  const base = `Join my group "${groupName}" on Kazu Games — open the link, create a free account (or sign in), then tap Join:\n\n${link}`;
+  return manual ? `${base}\n\n${manual}` : base;
 }
 
 function safeHttpsUrl(url: string | null): string | null {
@@ -120,8 +127,9 @@ export default function GroupPanel({
       group.name,
       group.id,
       group.invite_code,
+      group.join_slug,
     );
-  }, [showInviteModal, group.name, group.id, group.invite_code]);
+  }, [showInviteModal, group.name, group.id, group.invite_code, group.join_slug]);
 
   const openInviteModal = () => {
     setInviteModalCopied(false);
@@ -138,6 +146,7 @@ export default function GroupPanel({
       group.name,
       group.id,
       group.invite_code,
+      group.join_slug,
     );
     try {
       await navigator.clipboard.writeText(text);
@@ -598,9 +607,9 @@ export default function GroupPanel({
                 className="text-xs mb-3 leading-relaxed"
                 style={{ color: "var(--text-muted)" }}
               >
-                Copy the message below and send it to a friend. They can open
-                the link, sign up or sign in, then join your group with this
-                invite code.
+                Copy the message below. The short link opens the app; if they
+                join manually (Groups → Join), they need the group code and join
+                code shown here.
               </p>
               <label htmlFor="group-invite-message" className="sr-only">
                 Invite message to copy
@@ -614,23 +623,41 @@ export default function GroupPanel({
                 style={{ background: "var(--bg-elevated)" }}
                 onFocus={(e) => e.currentTarget.select()}
               />
-              <p
-                className="text-md font-mono mb-4 leading-normal"
+              <div
+                className="text-md font-mono mb-4 leading-normal space-y-2"
                 style={{ color: "var(--text-muted)" }}
               >
-                <span
-                  className="font-display tracking-wider uppercase mr-1 text-xs"
-                  style={{ color: "var(--text-primary)" }}
-                >
-                  Invite code:
-                </span>{" "}
-                <code
-                  className="text-xs font-bold tracking-wider"
-                  style={{ color: "var(--accent)" }}
-                >
-                  {group.invite_code}
-                </code>
-              </p>
+                {group.join_slug?.trim() ? (
+                  <p>
+                    <span
+                      className="font-display tracking-wider uppercase mr-1 text-xs"
+                      style={{ color: "var(--text-primary)" }}
+                    >
+                      Group code:
+                    </span>{" "}
+                    <code
+                      className="text-xs font-bold tracking-wider"
+                      style={{ color: "var(--accent)" }}
+                    >
+                      {group.join_slug.trim().toLowerCase()}
+                    </code>
+                  </p>
+                ) : null}
+                <p>
+                  <span
+                    className="font-display tracking-wider uppercase mr-1 text-xs"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    Join code:
+                  </span>{" "}
+                  <code
+                    className="text-xs font-bold tracking-wider"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    {group.invite_code}
+                  </code>
+                </p>
+              </div>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"

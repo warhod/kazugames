@@ -1,15 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-
-function generateInviteCode(): string {
-  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-  let code = '';
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  for (let i = 0; i < bytes.length; i++) {
-    code += chars[bytes[i] % chars.length];
-  }
-  return code;
-}
+import { generateGroupInviteCode, generateJoinSlug } from '@/lib/group-invite';
 
 export async function GET() {
   const supabase = createClient();
@@ -59,16 +50,34 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'name is required' }, { status: 400 });
   }
 
-  const invite_code = generateInviteCode();
+  const maxAttempts = 8;
+  let group: Record<string, unknown> | null = null;
+  let groupErr: { message: string; code?: string } | null = null;
 
-  const { data: group, error: groupErr } = await supabase
-    .from('groups')
-    .insert({ name: name.trim(), invite_code, owner_id: user.id })
-    .select()
-    .single();
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const invite_code = generateGroupInviteCode();
+    const join_slug = generateJoinSlug();
+    const res = await supabase
+      .from('groups')
+      .insert({ name: name.trim(), invite_code, join_slug, owner_id: user.id })
+      .select()
+      .single();
 
-  if (groupErr) {
-    return NextResponse.json({ error: groupErr.message }, { status: 500 });
+    group = res.data as Record<string, unknown> | null;
+    groupErr = res.error as { message: string; code?: string } | null;
+
+    if (!groupErr && group) {
+      break;
+    }
+
+    const isUniqueConflict = groupErr?.code === '23505';
+    if (!isUniqueConflict || attempt === maxAttempts - 1) {
+      break;
+    }
+  }
+
+  if (groupErr || !group) {
+    return NextResponse.json({ error: groupErr?.message ?? 'Failed to create group' }, { status: 500 });
   }
 
   const { error: memberErr } = await supabase

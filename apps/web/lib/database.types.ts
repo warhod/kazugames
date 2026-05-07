@@ -28,6 +28,8 @@ export interface DbGroup {
   id: string;
   name: string;
   invite_code: string;
+  /** Short public id for `/j/{join_slug}` invite links (optional until migration applied). */
+  join_slug?: string;
   owner_id: string;
   created_at: string;
 }
