@@ -10,10 +10,7 @@ import type {
   DbLendableGameRow,
   DbPublicProfile,
 } from "@/lib/database.types";
-import {
-  buildGroupInviteLegacyUrl,
-  buildGroupInviteShareUrl,
-} from "@/lib/group-invite";
+import { buildGroupInviteShareUrl } from "@/lib/group-invite";
 import useScrollLock from "@/lib/useScrollLock";
 import GameCard from "./GameCard";
 
@@ -69,19 +66,19 @@ function ownerLabel(profile: DbPublicProfile, ownerUserId: string) {
 
 function buildInviteShareClipboardText(
   groupName: string,
-  groupId: string,
   inviteCode: string,
   joinSlug?: string,
 ) {
   if (typeof window === "undefined") return "";
   const origin = window.location.origin;
-  const link = joinSlug?.trim()
-    ? buildGroupInviteShareUrl(origin, joinSlug)
-    : buildGroupInviteLegacyUrl(origin, groupId, inviteCode);
+  const normalizedSlug = joinSlug?.trim().toLowerCase() ?? "";
+  const link = normalizedSlug ? buildGroupInviteShareUrl(origin, normalizedSlug) : "";
   const manual =
-    joinSlug?.trim() &&
-    `If they join manually in the app: Group code ${joinSlug.trim().toLowerCase()}, Join code ${inviteCode}`;
-  const base = `Join my group "${groupName}" on Kazu Games — open the link, create a free account (or sign in), then tap Join:\n\n${link}`;
+    normalizedSlug &&
+    `If they join manually in the app: Group code ${normalizedSlug}, Join code ${inviteCode}`;
+  const base = link
+    ? `Join my group "${groupName}" on Kazu Games — open the link, create a free account (or sign in), then tap Join:\n\n${link}`
+    : `Join my group "${groupName}" on Kazu Games.\n\nAsk me for a fresh invite link and use Join code ${inviteCode}.`;
   return manual ? `${base}\n\n${manual}` : base;
 }
 
@@ -125,11 +122,10 @@ export default function GroupPanel({
     if (typeof window === "undefined" || !showInviteModal) return "";
     return buildInviteShareClipboardText(
       group.name,
-      group.id,
       group.invite_code,
       group.join_slug,
     );
-  }, [showInviteModal, group.name, group.id, group.invite_code, group.join_slug]);
+  }, [showInviteModal, group.name, group.invite_code, group.join_slug]);
 
   const openInviteModal = () => {
     setInviteModalCopied(false);
@@ -144,7 +140,6 @@ export default function GroupPanel({
   const copyInviteFromModal = async () => {
     const text = buildInviteShareClipboardText(
       group.name,
-      group.id,
       group.invite_code,
       group.join_slug,
     );
