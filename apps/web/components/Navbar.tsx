@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
+import { usePendingLoanCount } from "@/lib/usePendingLoanCount";
 import ThemeToggle from "./ThemeToggle";
 
 const navLinks = [
@@ -19,16 +20,35 @@ const glassBarStyle = {
   borderColor: "var(--border-subtle)",
 } as const;
 
+function NavBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      aria-label={`${count} pending loan request${count !== 1 ? "s" : ""}`}
+      className="ml-1.5 inline-flex h-4 min-w-[1rem] items-center justify-center rounded-full px-1 text-[9px] font-bold leading-none"
+      style={{
+        background: "var(--accent-secondary)",
+        color: "var(--bg)",
+        boxShadow: "0 0 6px color-mix(in srgb, var(--accent-secondary) 60%, transparent)",
+      }}
+    >
+      {count > 9 ? "9+" : count}
+    </span>
+  );
+}
+
 function MainNavLink({
   href,
   label,
   pathname,
   layout,
+  badge = 0,
 }: {
   href: string;
   label: string;
   pathname: string;
   layout: "desktop" | "mobile";
+  badge?: number;
 }) {
   const isActive = pathname === href;
   const color = isActive ? "var(--accent)" : "var(--text-muted)";
@@ -38,7 +58,7 @@ function MainNavLink({
     return (
       <Link
         href={href}
-        className="px-4 py-2 rounded-md transition-all duration-200 font-display text-[0.72rem] tracking-widest"
+        className="inline-flex items-center px-4 py-2 rounded-md transition-all duration-200 font-display text-[0.72rem] tracking-widest"
         style={{
           color,
           textShadow,
@@ -49,6 +69,7 @@ function MainNavLink({
         aria-current={isActive ? "page" : undefined}
       >
         {label}
+        <NavBadge count={badge} />
       </Link>
     );
   }
@@ -69,6 +90,7 @@ function MainNavLink({
       aria-current={isActive ? "page" : undefined}
     >
       {label}
+      <NavBadge count={badge} />
     </Link>
   );
 }
@@ -209,6 +231,7 @@ export default function Navbar() {
   const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [navDisplayName, setNavDisplayName] = useState<string | null>(null);
+  const pendingLoanCount = usePendingLoanCount();
 
   useEffect(() => {
     const supabase = createClient();
@@ -240,7 +263,7 @@ export default function Navbar() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id]);
+  }, [user]);
 
   useEffect(() => {
     const onProfileUpdated = (ev: Event) => {
@@ -269,17 +292,17 @@ export default function Navbar() {
         {/* Logo */}
         <Link
           href="/"
-          className="flex items-center gap-0 shrink-0 whitespace-nowrap tracking-tight"
+          className="flex flex-col items-start gap-0 shrink-0 text-left tracking-tight"
           aria-label="Kazu Games home"
         >
           <span
-            className="text-lg neon-text-cyan glitch-hover font-display"
+            className="text-lg leading-none neon-text-cyan glitch-hover font-display"
             data-text="KAZU"
           >
             KAZU
           </span>
           <span
-            className="text-lg font-black font-display"
+            className="text-lg leading-none font-black font-display -mt-0.5 block text-left"
             style={{
               color: "var(--accent-secondary)",
               textShadow: "0 0 8px var(--accent-secondary)",
@@ -298,6 +321,7 @@ export default function Navbar() {
               label={label}
               pathname={pathname}
               layout="desktop"
+              badge={href === "/groups" ? pendingLoanCount : 0}
             />
           ))}
         </nav>
@@ -336,6 +360,7 @@ export default function Navbar() {
             label={label}
             pathname={pathname}
             layout="mobile"
+            badge={href === "/groups" ? pendingLoanCount : 0}
           />
         ))}
       </nav>

@@ -50,7 +50,9 @@ function createQueryBuilder(result: MockQueryResult): object {
 export function createQueuedSupabaseMock(
   authUser: { id: string; email?: string } | null,
   queryQueue: MockQueryResult[],
+  rpcQueue: MockQueryResult[] = [],
 ) {
+  const rpcRemaining = [...rpcQueue];
   return {
     auth: {
       getUser: async () => ({ data: { user: authUser } }),
@@ -64,6 +66,16 @@ export function createQueuedSupabaseMock(
         });
       }
       return createQueryBuilder(next);
+    },
+    rpc(_fn: string, _args?: object) {
+      const next = rpcRemaining.shift();
+      if (!next) {
+        return Promise.resolve({
+          data: null,
+          error: { message: 'mock rpc queue exhausted (unexpected rpc() call)' },
+        });
+      }
+      return Promise.resolve(next);
     },
   };
 }

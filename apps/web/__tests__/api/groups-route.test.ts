@@ -25,7 +25,9 @@ describe('GET /api/groups', () => {
   });
 
   test('returns groups when member', async () => {
-    const groups = [{ id: 'g1', name: 'Squad', invite_code: 'abc', owner_id: 'u1' }];
+    const groups = [
+      { id: 'g1', name: 'Squad', invite_code: 'abc', join_slug: 'g1slug234', owner_id: 'u1' },
+    ];
     currentMock = createQueuedSupabaseMock(
       { id: 'u1' },
       [
@@ -54,7 +56,13 @@ describe('POST /api/groups', () => {
   });
 
   test('201 creates group and membership', async () => {
-    const group = { id: 'g-new', name: 'Crew', invite_code: 'xyz', owner_id: 'u1' };
+    const group = {
+      id: 'g-new',
+      name: 'Crew',
+      invite_code: 'xyz',
+      join_slug: 'newslug12',
+      owner_id: 'u1',
+    };
     currentMock = createQueuedSupabaseMock(
       { id: 'u1' },
       [
