@@ -83,7 +83,7 @@ describe('POST /api/collection', () => {
   test('returns 409 when game already in collection', async () => {
     currentMock = createQueuedSupabaseMock(
       { id: 'u1' },
-      [{ data: { id: 'existing' }, error: null }],
+      [{ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } }],
     );
     const { POST } = await import('@/app/api/collection/route');
     const req = new NextRequest('http://localhost/api/collection', {
@@ -100,7 +100,6 @@ describe('POST /api/collection', () => {
     currentMock = createQueuedSupabaseMock(
       { id: 'u1' },
       [
-        { data: null, error: null },
         { data: inserted, error: null },
       ],
     );
