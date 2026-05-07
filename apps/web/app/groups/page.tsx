@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import type { DbGroup, DbGameLoan, DbGroupMemberView, DbLendableGameRow } from '@/lib/database.types';
-import { parseGroupInviteFromLocation } from '@/lib/group-invite';
+import { looksLikeGroupUuid, parseGroupInviteFromLocation } from '@/lib/group-invite';
 import { createClient } from '@/lib/supabase/client';
 import { buildLoanShareText, type LoanShareInfo } from '@/lib/loan-share';
 import GroupPanel from '@/components/GroupPanel';
@@ -17,6 +17,7 @@ type Tab = 'my-groups' | 'join';
 
 export default function GroupsPage() {
   const [tab, setTab] = useState<Tab>('my-groups');
+  const [inviteOnlyFlow, setInviteOnlyFlow] = useState(false);
   const [groups, setGroups] = useState<DbGroup[]>([]);
   const [groupDetails, setGroupDetails] = useState<Record<string, GroupDetail>>({});
   const [loans, setLoans] = useState<DbGameLoan[]>([]);
@@ -39,6 +40,42 @@ export default function GroupsPage() {
   // Share prompt shown after a loan request is created
   const [loanShareInfo, setLoanShareInfo] = useState<LoanShareInfo | null>(null);
   const [loanShareCopied, setLoanShareCopied] = useState(false);
+
+  const joinGroupWithInvite = useCallback(
+    async (rawGroupId: string, rawInviteCode: string) => {
+      const trimmedId = rawGroupId.trim();
+      const trimmedInvite = rawInviteCode.trim();
+      const res = looksLikeGroupUuid(trimmedId)
+        ? await fetch(`/api/groups/${trimmedId}/join`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ invite_code: trimmedInvite }),
+          })
+        : await fetch('/api/groups/join-by-slug', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              join_slug: trimmedId.toLowerCase(),
+              invite_code: trimmedInvite,
+            }),
+          });
+
+      if (res.ok) {
+        return { ok: true as const, status: res.status, message: null };
+      }
+      let message = 'Failed to join group';
+      try {
+        const err = await res.json();
+        if (typeof err?.error === 'string' && err.error.trim().length > 0) {
+          message = err.error;
+        }
+      } catch {
+        // Keep fallback message when body is not JSON.
+      }
+      return { ok: false as const, status: res.status, message };
+    },
+    [],
+  );
 
   const fetchGroups = useCallback(async (silent = false) => {
     try {
@@ -95,6 +132,7 @@ export default function GroupsPage() {
 
     async function bootstrap() {
       const { join, invite, hasInviteDeepLink } = parseGroupInviteFromLocation(window.location);
+      setInviteOnlyFlow(hasInviteDeepLink);
 
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
@@ -113,7 +151,29 @@ export default function GroupsPage() {
 
       if (join) setJoinGroupId(join);
       if (invite) setJoinInviteCode(invite);
-      if (hasInviteDeepLink) setTab('join');
+
+      if (hasInviteDeepLink && join && invite) {
+        setJoining(true);
+        const joinAttempt = await joinGroupWithInvite(join, invite);
+        if (cancelled) return;
+        setJoining(false);
+
+        if (joinAttempt.ok || joinAttempt.status === 409) {
+          setJoinGroupId('');
+          setJoinInviteCode('');
+          setTab('my-groups');
+          window.history.replaceState(null, '', '/groups');
+          await fetchGroups();
+          return;
+        }
+
+        setTab('join');
+        setError(joinAttempt.message);
+        await fetchGroups();
+        return;
+      }
+
+      if (hasInviteDeepLink) setTab('my-groups');
 
       await fetchGroups();
     }
@@ -122,7 +182,7 @@ export default function GroupsPage() {
     return () => {
       cancelled = true;
     };
-  }, [fetchGroups]);
+  }, [fetchGroups, joinGroupWithInvite]);
 
   const handleCreateGroup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -158,15 +218,9 @@ export default function GroupsPage() {
     setJoining(true);
     setError(null);
     try {
-      const res = await fetch(`/api/groups/${joinGroupId.trim()}/join`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ invite_code: joinInviteCode.trim() }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Failed to join group');
+      const joinAttempt = await joinGroupWithInvite(joinGroupId, joinInviteCode);
+      if (!joinAttempt.ok) {
+        throw new Error(joinAttempt.message || 'Failed to join group');
       }
 
       setJoinGroupId('');
@@ -294,10 +348,12 @@ export default function GroupsPage() {
     }
   };
 
-  const tabs: { key: Tab; label: string }[] = [
-    { key: 'my-groups', label: 'MY GROUPS' },
-    { key: 'join', label: 'JOIN / CREATE' },
-  ];
+  const tabs: { key: Tab; label: string }[] = inviteOnlyFlow
+    ? [{ key: 'my-groups', label: 'MY GROUPS' }]
+    : [
+        { key: 'my-groups', label: 'MY GROUPS' },
+        { key: 'join', label: 'JOIN / CREATE' },
+      ];
 
   const getLoanShareText = (info: LoanShareInfo | null): string => {
     if (!info || typeof window === 'undefined') return '';
@@ -345,34 +401,39 @@ export default function GroupsPage() {
           >
             MY GROUPS
           </h1>
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-            Create squads, share collections, and borrow games from friends.
+          <p className="text-sm max-w-2xl" style={{ color: 'var(--text-muted)' }}>
+            A <strong style={{ color: 'var(--text-primary)' }}>group</strong> is
+            an invite-only space: members see each other’s Switch libraries
+            here and can request loans of physical copies. Create one for your
+            crew, or join with a link and invite code from a friend.
           </p>
         </div>
 
         {/* Tab bar */}
-        <div
-          className="flex gap-1 mb-8 p-1 rounded-lg w-fit"
-          style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
-        >
-          {tabs.map(({ key, label }) => (
-            <button
-              key={key}
-              onClick={() => setTab(key)}
-              className="px-5 py-2 rounded-md font-display text-[10px] tracking-[0.15em] transition-all duration-200"
-              style={{
-                background: tab === key ? 'var(--bg-elevated)' : 'transparent',
-                color: tab === key ? 'var(--accent)' : 'var(--text-muted)',
-                boxShadow:
-                  tab === key
-                    ? '0 0 8px color-mix(in srgb, var(--accent) 20%, transparent)'
-                    : 'none',
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {tabs.length > 1 && (
+          <div
+            className="flex gap-1 mb-8 p-1 rounded-lg w-fit"
+            style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+          >
+            {tabs.map(({ key, label }) => (
+              <button
+                key={key}
+                onClick={() => setTab(key)}
+                className="px-5 py-2 rounded-md font-display text-[10px] tracking-[0.15em] transition-all duration-200"
+                style={{
+                  background: tab === key ? 'var(--bg-elevated)' : 'transparent',
+                  color: tab === key ? 'var(--accent)' : 'var(--text-muted)',
+                  boxShadow:
+                    tab === key
+                      ? '0 0 8px color-mix(in srgb, var(--accent) 20%, transparent)'
+                      : 'none',
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Error banner */}
         {error && (
@@ -429,12 +490,14 @@ export default function GroupsPage() {
                 >
                   Create a group or join an existing one to start sharing games with your crew.
                 </p>
-                <button
-                  onClick={() => setTab('join')}
-                  className="btn-neon btn-neon-solid text-xs"
-                >
-                  CREATE OR JOIN
-                </button>
+                {!inviteOnlyFlow && (
+                  <button
+                    onClick={() => setTab('join')}
+                    className="btn-neon btn-neon-solid text-xs"
+                  >
+                    CREATE OR JOIN
+                  </button>
+                )}
               </div>
             ) : (
               <div className="space-y-6">
@@ -527,8 +590,8 @@ export default function GroupsPage() {
                 JOIN GROUP
               </h3>
               <p className="text-xs mb-5" style={{ color: 'var(--text-muted)' }}>
-                Got an invite? Paste the group ID and code, or open an invite link from a friend to fill
-                this in automatically.
+                Open a friend&apos;s invite link to fill this in automatically, or enter their group code
+                (short) or legacy group ID (UUID) plus the join code they send you.
               </p>
 
               <form onSubmit={handleJoinGroup} className="space-y-4">
@@ -538,14 +601,14 @@ export default function GroupsPage() {
                     className="block text-[10px] font-display tracking-wider mb-1.5"
                     style={{ color: 'var(--text-muted)' }}
                   >
-                    GROUP ID
+                    GROUP CODE OR GROUP ID
                   </label>
                   <input
                     id="join-group-id"
                     type="text"
                     value={joinGroupId}
                     onChange={(e) => setJoinGroupId(e.target.value)}
-                    placeholder="Paste group ID"
+                    placeholder="e.g. short code from invite, or UUID"
                     className="input-neon"
                   />
                 </div>
@@ -555,14 +618,14 @@ export default function GroupsPage() {
                     className="block text-[10px] font-display tracking-wider mb-1.5"
                     style={{ color: 'var(--text-muted)' }}
                   >
-                    INVITE CODE
+                    JOIN CODE
                   </label>
                   <input
                     id="join-invite-code"
                     type="text"
                     value={joinInviteCode}
                     onChange={(e) => setJoinInviteCode(e.target.value)}
-                    placeholder="Enter invite code"
+                    placeholder="From your friend"
                     className="input-neon"
                   />
                 </div>

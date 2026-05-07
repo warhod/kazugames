@@ -40,6 +40,19 @@ export default async function HomePage() {
             <span style={{ color: "var(--text-primary)" }}>SHARE.</span>
           </h1>
 
+          <p
+            className="max-w-xl px-2 text-center text-sm leading-relaxed sm:text-base"
+            style={{ color: "var(--text-muted)" }}
+          >
+            <strong style={{ color: "var(--text-primary)" }}>KazuGames</strong>{" "}
+            is for Nintendo Switch players who want deal-aware browsing, a
+            personal library, and simple lend/borrow with a{" "}
+            <strong style={{ color: "var(--text-primary)" }}>
+              private friend group
+            </strong>
+            —not a store.
+          </p>
+
           {/* Search */}
           <div className="w-full max-w-2xl">
             <Suspense
