@@ -27,7 +27,6 @@ export default function LoginClient() {
   );
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
 
   const envOk = isAuthEnvConfigured();
   let supabaseHost = "";
@@ -41,7 +40,6 @@ export default function LoginClient() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setMessage(null);
     setLoading(true);
 
     if (!envOk) {
@@ -72,8 +70,8 @@ export default function LoginClient() {
           router.push(next);
           return;
         }
-        setMessage(
-          "Check your email to confirm your account (if confirmations are enabled), then sign in.",
+        setError(
+          "Account created, but your session is not active yet. Sign in to continue.",
         );
         setMode("signin");
         return;
@@ -116,8 +114,8 @@ export default function LoginClient() {
         </h1>
 
         {mode === "signup" &&
-          next.includes("/groups") &&
-          next.includes("join=") && (
+          (next.includes("/j/") ||
+            (next.includes("/groups") && next.includes("join="))) && (
             <p
               className="mb-4 text-center text-[11px] font-display tracking-wide"
               style={{ color: "var(--text-muted)" }}
@@ -169,19 +167,6 @@ export default function LoginClient() {
             {error}
           </div>
         )}
-        {message && (
-          <div
-            className="mb-4 px-3 py-2 rounded-md text-xs border"
-            style={{
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-muted)",
-              background: "var(--bg-elevated)",
-            }}
-          >
-            {message}
-          </div>
-        )}
-
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label
@@ -237,7 +222,6 @@ export default function LoginClient() {
             onClick={() => {
               setMode(mode === "signin" ? "signup" : "signin");
               setError(null);
-              setMessage(null);
             }}
             className="underline-offset-2 hover:underline"
             style={{ color: "var(--accent)" }}
