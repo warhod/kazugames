@@ -58,24 +58,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
-<<<<<<< Updated upstream
-  // ⚡ Bolt Optimization: Batched membership checks
-  // Replaced 3 sequential group membership queries with a single query using .in()
-  // to reduce database round-trips and improve endpoint response time.
-=======
   // ⚡ Bolt Optimization: Batched membership checks on group_members.
   // Single `.in()` query replaces three sequential lookups (fewer round-trips).
   const requiredUsers = Array.from(new Set([user.id, owner_id, targetBorrowerId]));
->>>>>>> Stashed changes
   const { data: memberships } = await supabase
     .from('group_members')
     .select('user_id')
     .eq('group_id', group_id)
-<<<<<<< Updated upstream
-    .in('user_id', [user.id, owner_id, targetBorrowerId]);
-=======
     .in('user_id', requiredUsers);
->>>>>>> Stashed changes
 
   const memberIds = new Set((memberships ?? []).map((m) => m.user_id));
 
