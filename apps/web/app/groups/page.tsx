@@ -590,8 +590,8 @@ export default function GroupsPage() {
                 JOIN GROUP
               </h3>
               <p className="text-xs mb-5" style={{ color: 'var(--text-muted)' }}>
-                Open a friend&apos;s invite link to fill this in automatically, or enter their group code
-                (short) or legacy group ID (UUID) plus the join code they send you.
+                Open a friend&apos;s invite link to fill this in automatically, or enter their
+                group code plus the join code they send you.
               </p>
 
               <form onSubmit={handleJoinGroup} className="space-y-4">

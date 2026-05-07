@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  buildGroupInviteLegacyUrl,
   buildGroupInviteShareUrl,
   generateGroupInviteCode,
   isValidJoinSlugFormat,
@@ -29,23 +28,13 @@ describe('parseGroupInviteFromLocation', () => {
     expect(r.hasInviteDeepLink).toBe(true);
   });
 
-  test('legacy hash invite when join in query', () => {
-    const r = parseGroupInviteFromLocation({
-      search: '?join=g1',
-      hash: '#invite=hello%20world',
-    });
-    expect(r.join).toBe('g1');
-    expect(r.invite).toBe('hello world');
-    expect(r.hasInviteDeepLink).toBe(true);
-  });
-
   test('no deep link without join', () => {
     const r = parseGroupInviteFromLocation({
       search: '',
       hash: '#invite=only',
     });
     expect(r.join).toBe('');
-    expect(r.invite).toBe('only');
+    expect(r.invite).toBe('');
     expect(r.hasInviteDeepLink).toBe(false);
   });
 });
@@ -54,13 +43,6 @@ describe('buildGroupInviteShareUrl', () => {
   test('short /j/{slug} path', () => {
     const u = buildGroupInviteShareUrl('https://example.com', 'abc234xyz');
     expect(u).toBe('https://example.com/j/abc234xyz');
-  });
-});
-
-describe('buildGroupInviteLegacyUrl', () => {
-  test('includes join and invite query params', () => {
-    const u = buildGroupInviteLegacyUrl('https://example.com', 'gid', 'xyz');
-    expect(u).toBe('https://example.com/groups?join=gid&invite=xyz');
   });
 });
 
