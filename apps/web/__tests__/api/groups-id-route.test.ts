@@ -29,6 +29,7 @@ describe('GET /api/groups/[id]', () => {
       id: 'grp-1',
       name: 'Squad',
       invite_code: 'x',
+      join_slug: 'slug234abc',
       owner_id: 'u1',
       created_at: '2024-01-01T00:00:00.000Z',
     };
@@ -119,6 +120,36 @@ describe('GET /api/groups/[id]', () => {
       nintendo_profile_url: 'https://accounts.nintendo.com/',
     });
     expect(body.lendable_games[0].game.title).toBe('Test Game');
+  });
+
+  test('200 owner backfills missing join_slug on load', async () => {
+    const groupBefore = {
+      id: 'grp-1',
+      name: 'Squad',
+      invite_code: 'secret',
+      owner_id: 'u1',
+      created_at: '2024-01-01T00:00:00.000Z',
+    };
+    const groupAfter = {
+      ...groupBefore,
+      join_slug: 'filledslug1',
+    };
+    const members = [{ user_id: 'u1', joined_at: '2024-01-01T00:00:00.000Z' }];
+    currentMock = createQueuedSupabaseMock(
+      { id: 'u1' },
+      [
+        { data: groupBefore, error: null },
+        { data: members, error: null },
+        { data: groupAfter, error: null },
+        { data: [], error: null },
+        { data: [], error: null },
+      ],
+    );
+    const { GET } = await import('@/app/api/groups/[id]/route');
+    const res = await GET(new NextRequest('http://localhost/api/groups/grp-1'), { params });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.join_slug).toBe('filledslug1');
   });
 });
 

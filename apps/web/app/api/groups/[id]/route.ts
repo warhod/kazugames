@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import type { DbPublicProfile } from '@/lib/database.types';
+import { generateJoinSlug } from '@/lib/group-invite';
 
 const PROFILE_FIELDS =
   'user_id, display_name, account_hint, friend_code, nintendo_profile_url' as const;
@@ -64,6 +65,32 @@ export async function GET(
     return NextResponse.json({ error: 'Not a member of this group' }, { status: 403 });
   }
 
+  // Older DBs or pre-migration groups may lack join_slug; owner can assign one on first load
+  // so invite copy always has a `/j/{slug}` URL (RLS allows only owner to update groups).
+  let resolvedGroup = group;
+  const rawSlug = (group as { join_slug?: string | null }).join_slug;
+  const slugMissing = !rawSlug || !String(rawSlug).trim();
+  if (slugMissing && group.owner_id === user.id) {
+    const maxAttempts = 8;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const join_slug = generateJoinSlug();
+      const res = await supabase
+        .from('groups')
+        .update({ join_slug })
+        .eq('id', params.id)
+        .select()
+        .single();
+      if (!res.error && res.data) {
+        resolvedGroup = res.data;
+        break;
+      }
+      const code = (res.error as { code?: string } | null)?.code;
+      if (code !== '23505' || attempt === maxAttempts - 1) {
+        break;
+      }
+    }
+  }
+
   const memberIds = members.map((m) => m.user_id);
 
   // Parallelize secondary queries: games and profiles
@@ -98,7 +125,7 @@ export async function GET(
   }));
 
   return NextResponse.json({
-    ...group,
+    ...resolvedGroup,
     members: membersWithProfiles,
     lendable_games: lendableWithOwners,
   });
