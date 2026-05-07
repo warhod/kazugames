@@ -65,7 +65,6 @@ function DiscountBadge({ current, msrp }: { current: number; msrp: number }) {
 }
 
 export default function GameCard({
-  id,
   title,
   deku_url,
   image_url,

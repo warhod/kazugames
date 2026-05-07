@@ -3,7 +3,9 @@ import type { Metadata } from 'next';
 import LoginClient from './LoginClient';
 
 export const metadata: Metadata = {
-  title: 'Sign in',
+  title: 'Sign in — KazuGames',
+  description:
+    'Sign in or create a KazuGames account to save your Nintendo Switch collection and join friend groups for lending.',
 };
 
 function LoginFallback() {
