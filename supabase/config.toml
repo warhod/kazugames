@@ -189,45 +189,26 @@ otp_length = 6
 # Number of seconds before the email OTP expires (defaults to 1 hour).
 otp_expiry = 3600
 
-# Production email: enable SMTP on your provider and set sender so messages
-# read as from KazuGames (not a generic “Supabase” sender). Example:
+# Use a production-ready SMTP server
 # [auth.email.smtp]
 # enabled = true
 # host = "smtp.sendgrid.net"
 # port = 587
 # user = "apikey"
 # pass = "env(SENDGRID_API_KEY)"
-# admin_email = "noreply@yourdomain.com"
-# sender_name = "KazuGames"
+# admin_email = "admin@email.com"
+# sender_name = "Admin"
 
-[auth.email.template.confirmation]
-subject = "Confirm your KazuGames account"
-content_path = "./supabase/templates/confirmation.html"
+# Uncomment to customize email template
+# [auth.email.template.invite]
+# subject = "You have been invited"
+# content_path = "./supabase/templates/invite.html"
 
-[auth.email.template.recovery]
-subject = "Reset your KazuGames password"
-content_path = "./supabase/templates/recovery.html"
-
-[auth.email.template.magic_link]
-subject = "Your KazuGames sign-in link"
-content_path = "./supabase/templates/magic_link.html"
-
-[auth.email.template.invite]
-subject = "You’re invited to KazuGames"
-content_path = "./supabase/templates/invite.html"
-
-[auth.email.template.email_change]
-subject = "Confirm your new email — KazuGames"
-content_path = "./supabase/templates/email_change.html"
-
-[auth.email.template.reauthentication]
-subject = "Your KazuGames verification code"
-content_path = "./supabase/templates/reauthentication.html"
-
-[auth.email.notification.password_changed]
-enabled = true
-subject = "Your KazuGames password was changed"
-content_path = "./templates/password_changed_notification.html"
+# Uncomment to customize notification email template
+# [auth.email.notification.password_changed]
+# enabled = true
+# subject = "Your password has been changed"
+# content_path = "./templates/password_changed_notification.html"
 
 [auth.sms]
 # Allow/disallow new user signups via SMS to your project.
