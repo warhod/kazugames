@@ -80,9 +80,9 @@ describe('POST /api/loans', () => {
       { id: 'borrower' },
       [
         { data: [{ user_id: 'borrower' }, { user_id: 'owner' }], error: null },
-        { data: { id: 'ug1', lendable: true }, error: null },
-        { data: null, error: null },
-        { data: created, error: null },
+        { data: { id: 'ug1', lendable: true }, error: null }, // user_games check (parallel 1)
+        { data: null, error: null },                          // active loan check (parallel 2)
+        { data: created, error: null },                       // insert
       ],
     );
     const { POST } = await import('@/app/api/loans/route');
