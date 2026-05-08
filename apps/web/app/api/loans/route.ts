@@ -90,12 +90,26 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { data: userGame } = await supabase
-    .from('user_games')
-    .select('id, lendable')
-    .eq('user_id', owner_id)
-    .eq('game_id', game_id)
-    .single();
+  // ⚡ Bolt Optimization: Parallelize independent validations for faster loans.
+  // Combines owner validation and active loan check into a single Promise.all.
+  const [userGameRes, activeLoanRes] = await Promise.all([
+    supabase
+      .from('user_games')
+      .select('id, lendable')
+      .eq('user_id', owner_id)
+      .eq('game_id', game_id)
+      .single(),
+    supabase
+      .from('game_loans')
+      .select('id')
+      .eq('game_id', game_id)
+      .eq('owner_id', owner_id)
+      .in('status', ['requested', 'approved'])
+      .single()
+  ]);
+
+  const userGame = userGameRes.data;
+  const activeLoan = activeLoanRes.data;
 
   if (!userGame) {
     return NextResponse.json({ error: 'Owner does not have this game' }, { status: 404 });
@@ -104,14 +118,6 @@ export async function POST(request: NextRequest) {
   if (!userGame.lendable) {
     return NextResponse.json({ error: 'This game is not marked as lendable' }, { status: 400 });
   }
-
-  const { data: activeLoan } = await supabase
-    .from('game_loans')
-    .select('id')
-    .eq('game_id', game_id)
-    .eq('owner_id', owner_id)
-    .in('status', ['requested', 'approved'])
-    .single();
 
   if (activeLoan) {
     return NextResponse.json(
