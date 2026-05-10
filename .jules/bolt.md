@@ -7,3 +7,7 @@
 
 **Learning:** Next.js and Supabase routes often contain sequential database queries, including standalone authorization checks that verify membership by requesting a single row. This leads to compounding network latency.
 **Action:** Optimize these routes by combining the authorization check into the primary data fetch. For instance, fetch the entire group of members and perform an in-memory `.some()` check, parallelizing the group data fetch alongside it. This drastically reduces round-trips from 5 queries down to 2 parallel batches.
+## 2024-05-06 - Avoid Check-Then-Insert Anti-Pattern
+
+**Learning:** In Supabase API routes, running a `SELECT` query to check for existence before an `INSERT` adds unnecessary database round-trips.
+**Action:** Attempt the `INSERT` directly and handle the Postgres unique constraint violation error (code `23505`) to reduce database round-trips.

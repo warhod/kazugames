@@ -158,20 +158,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { data: existing } = await supabase
-    .from("user_games")
-    .select("id")
-    .eq("user_id", user.id)
-    .eq("game_id", game_id)
-    .single();
-
-  if (existing) {
-    return NextResponse.json(
-      { error: "Game already in collection" },
-      { status: 409 },
-    );
-  }
-
+  // ⚡ Bolt Optimization: Avoid check-then-insert anti-pattern.
+  // We remove the pre-check SELECT query and insert directly, catching the
+  // Postgres unique constraint violation (23505) if the game is already in the collection.
+  // This saves a full database round-trip on successful insertions.
   const { data, error } = await supabase
     .from("user_games")
     .insert({
@@ -184,6 +174,12 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (error) {
+    if (error.code === "23505") {
+      return NextResponse.json(
+        { error: "Game already in collection" },
+        { status: 409 },
+      );
+    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
