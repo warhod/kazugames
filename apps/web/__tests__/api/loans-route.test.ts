@@ -58,7 +58,7 @@ describe('POST /api/loans', () => {
   test('403 when borrower not in group', async () => {
     currentMock = createQueuedSupabaseMock(
       { id: 'borrower' },
-      [{ data: [], error: null }],
+      [{ data: [], error: null }], // group_members only, due to fail-fast
     );
     const { POST } = await import('@/app/api/loans/route');
     const req = new NextRequest('http://localhost/api/loans', {
@@ -79,10 +79,10 @@ describe('POST /api/loans', () => {
     currentMock = createQueuedSupabaseMock(
       { id: 'borrower' },
       [
-        { data: [{ user_id: 'borrower' }, { user_id: 'owner' }], error: null },
-        { data: { id: 'ug1', lendable: true }, error: null },
-        { data: null, error: null },
-        { data: created, error: null },
+        { data: [{ user_id: 'borrower' }, { user_id: 'owner' }], error: null }, // group_members
+        { data: { id: 'ug1', lendable: true }, error: null }, // user_games
+        { data: null, error: null }, // activeLoan
+        { data: created, error: null }, // insert
       ],
     );
     const { POST } = await import('@/app/api/loans/route');

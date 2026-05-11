@@ -7,3 +7,7 @@
 
 **Learning:** Next.js and Supabase routes often contain sequential database queries, including standalone authorization checks that verify membership by requesting a single row. This leads to compounding network latency.
 **Action:** Optimize these routes by combining the authorization check into the primary data fetch. For instance, fetch the entire group of members and perform an in-memory `.some()` check, parallelizing the group data fetch alongside it. This drastically reduces round-trips from 5 queries down to 2 parallel batches.
+
+## 2024-05-18 - Never Parallelize Authorization Checks with Data Queries
+**Learning:** In my initial attempt to optimize \`apps/web/app/api/loans/route.ts\`, I grouped the group membership check (\`group_members\`) into the same \`Promise.all()\` block as the business data queries (\`user_games\` and \`game_loans\`). The code review correctly pointed out this is a security anti-pattern. Fetching data and executing logic concurrently with an authorization check violates the "fail-fast" principle and executes unnecessary load (a potential DoS vector) for unauthorized requests.
+**Action:** When parallelizing independent queries, always ensure that authorization queries (like membership checks or ownership verification) remain sequential and block execution before any subsequent business logic or data fetching occurs. Only independent data operations following a successful authorization should be batched via \`Promise.all()\`.
