@@ -61,6 +61,7 @@ export async function POST(request: NextRequest) {
   // ⚡ Bolt Optimization: Batched membership checks on group_members.
   // Single `.in()` query replaces three sequential lookups (fewer round-trips).
   const requiredUsers = Array.from(new Set([user.id, owner_id, targetBorrowerId]));
+  // First, verify membership sequentially to ensure fail-fast authorization
   const { data: memberships } = await supabase
     .from('group_members')
     .select('user_id')
@@ -90,12 +91,28 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { data: userGame } = await supabase
-    .from('user_games')
-    .select('id, lendable')
-    .eq('user_id', owner_id)
-    .eq('game_id', game_id)
-    .single();
+  // ⚡ Bolt Optimization: Parallelize independent read queries
+  // Fetching userGame and activeLoan concurrently via Promise.all
+  // reduces database round-trips from 2 sequential calls to 1 parallel batch.
+  // Also using maybeSingle() instead of single() to prevent noisy error logging for expected 0-row results.
+  const [userGameRes, activeLoanRes] = await Promise.all([
+    supabase
+      .from('user_games')
+      .select('id, lendable')
+      .eq('user_id', owner_id)
+      .eq('game_id', game_id)
+      .maybeSingle(),
+    supabase
+      .from('game_loans')
+      .select('id')
+      .eq('game_id', game_id)
+      .eq('owner_id', owner_id)
+      .in('status', ['requested', 'approved'])
+      .maybeSingle()
+  ]);
+
+  const userGame = userGameRes.data;
+  const activeLoan = activeLoanRes.data;
 
   if (!userGame) {
     return NextResponse.json({ error: 'Owner does not have this game' }, { status: 404 });
@@ -104,14 +121,6 @@ export async function POST(request: NextRequest) {
   if (!userGame.lendable) {
     return NextResponse.json({ error: 'This game is not marked as lendable' }, { status: 400 });
   }
-
-  const { data: activeLoan } = await supabase
-    .from('game_loans')
-    .select('id')
-    .eq('game_id', game_id)
-    .eq('owner_id', owner_id)
-    .in('status', ['requested', 'approved'])
-    .single();
 
   if (activeLoan) {
     return NextResponse.json(
