@@ -109,3 +109,28 @@ setup:
     [ -f apps/web/.env.local ] || cp apps/web/.env.local.example apps/web/.env.local
     @echo "Done. Run 'just dev' to start the web app."
     @echo "Then visit http://localhost:3000 to see the app."
+
+[group("docker")]
+[doc("Build and start the self-hosted Docker Compose stack on http://localhost:3000")]
+docker-up:
+    docker compose up -d --build
+
+[group("docker")]
+[doc("Stop the Docker Compose stack (preserves Postgres pgdata volume)")]
+docker-down:
+    docker compose down
+
+[group("docker")]
+[doc("Show status of Docker Compose services")]
+docker-ps:
+    docker compose ps
+
+[group("docker")]
+[doc("Tail logs from Docker Compose services (optionally pass a service, e.g. web)")]
+docker-logs service="":
+    docker compose logs -f {{service}}
+
+[group("docker")]
+[doc("Run pending SQL migrations and seed against the Docker Compose Postgres container")]
+docker-migrate:
+    docker compose run --rm migrate

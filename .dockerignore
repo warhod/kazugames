@@ -1,0 +1,13 @@
+node_modules
+.next
+.vercel
+.git
+.plan
+.wednesday
+.jules
+.cursor
+.env
+.env.local
+.env.*.local
+coverage
+*.log
